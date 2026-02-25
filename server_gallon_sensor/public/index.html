@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Smart Dispenser // Live Telemetry</title>
+    <link rel="stylesheet" type="text/css" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        /* CSS Inline untuk Animasi Khusus Dashboard */
+        .breathing-dot {
+            width: 8px;
+            height: 8px;
+            background-color: #00ff87;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 8px #00ff87;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 255, 135, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(0, 255, 135, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 255, 135, 0); }
+        }
+
+        .log-container {
+            margin-top: 10px;
+            height: 120px;
+            overflow-y: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            border-top: 1px solid rgba(255,255,255,0.05);
+            padding-top: 10px;
+            scrollbar-width: thin;
+            scrollbar-color: var(--accent-blue) var(--bg-color);
+        }
+        .log-entry {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.02);
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn { from { transform: translateX(-10px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .log-time { color: var(--accent-blue); font-weight: bold; margin-right: 10px; }
+        .log-msg-empty { color: var(--status-empty); font-weight: bold; }
+        .log-msg-filled { color: var(--status-filled); font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <h1>Enterprise Node Monitoring</h1>
+            <div id="clock" class="digital-clock"></div>
+        </div>
+    </div>
+
+    <div class="stats-container">
+        <div class="main-chart-area">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <small style="color: var(--text-dim); letter-spacing: 2px;">REAL-TIME SYSTEM EVENTS</small>
+                <small id="log-counter" style="color: var(--accent-blue); font-size: 0.6rem;">0 EVENTS LOGGED</small>
+            </div>
+            <div id="log-history" class="log-container">
+                <div style="color:rgba(255,255,255,0.1); text-align:center; padding-top:40px;">System listening for telemetry...</div>
+            </div>
+            <p style="font-size: 0.7rem; color: var(--status-filled); margin-top: 15px; display: flex; align-items: center; gap: 8px;">
+                <span class="breathing-dot"></span> ENCRYPTION ACTIVE // NTP SYNCED
+            </p>
+        </div>
+
+        <div class="summary-card">
+            <small style="letter-spacing: 2px;">NODES ONLINE</small>
+            <div class="total-number" id="total-active">0</div>
+            <p style="font-size: 0.6rem; color: var(--text-dim);">CONNECTED DISPENSERS</p>
+        </div>
+    </div>
+
+    <div id="dashboard" class="dashboard-grid"></div>
+
+    <script>
+        const socket = io();
+        let eventCount = 0;
+
+        // 1. Digital Clock
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('clock').innerText = now.toLocaleDateString('id-ID') + ' | ' + now.toLocaleTimeString('id-ID');
+        }, 1000);
+
+        // 2. Notifications
+        if (typeof Notification !== 'undefined' && Notification.permission !== "granted") {
+            Notification.requestPermission();
+        }
+
+        function triggerAlert(title, message) {
+            if (typeof Notification !== 'undefined' && Notification.permission === "granted") {
+                new Notification(title, { body: message, icon: "/favicon.ico" });
+            }
+        }
+
+        // 3. Telemetry Event Log
+        function addEventLog(deviceId, status, deviceTime) {
+            const logBox = document.getElementById('log-history');
+            if (eventCount === 0) logBox.innerHTML = ''; 
+            
+            eventCount++;
+            const time = deviceTime ? deviceTime.split(' ')[1] : new Date().toLocaleTimeString();
+            const is_empty = status === "EMPTY";
+            const statusClass = is_empty ? "log-msg-empty" : "log-msg-filled";
+            const statusLabel = is_empty ? "CRITICAL: EMPTY" : "RESOLVED: FILLED";
+
+            const entry = `
+                <div class="log-entry">
+                    <span><span class="log-time">[${time}]</span> Node <b>${deviceId}</b></span>
+                    <span class="${statusClass}">${statusLabel}</span>
+                </div>
+            `;
+            
+            logBox.insertAdjacentHTML('afterbegin', entry);
+            document.getElementById('log-counter').innerText = `${eventCount} EVENTS LOGGED`;
+            if (logBox.children.length > 30) logBox.removeChild(logBox.lastChild);
+        }
+
+        // 4. Core Socket Communication
+        socket.on('galon_update', (data) => {
+            const container = document.getElementById('dashboard');
+            let activeCount = 0;
+            
+            for (const deviceId in data) {
+                const device = data[deviceId];
+                if(device.connection === "ONLINE") activeCount++;
+
+                let card = document.getElementById(deviceId);
+                const is_empty = device.status === "EMPTY";
+                const statusClass = is_empty ? "status-empty" : "status-filled";
+                const cardClass = `galon-card ${device.status.toLowerCase()} ${device.connection.toLowerCase()}`;
+
+                // STRUKTUR BARU SUPAYA RAPI (SINKRON DENGAN CSS)
+                const cardContent = `
+                    <div class="card-header">
+                        <div class="id-badge">${deviceId}</div>
+                        <div class="connection-status">
+                            ${device.connection === "ONLINE" ? '<span class="breathing-dot"></span>' : ''}
+                            <span class="badge ${device.connection.toLowerCase()}">${device.connection}</span>
+                        </div>
+                    </div>
+                    <div class="water-level-ui">
+                        <div class="level-label">STATUS AIR</div>
+                        <div class="level-value ${statusClass}">${device.status}</div>
+                    </div>
+                    <div class="meta-info">
+                        <div class="info-row"><span class="label">IP ADDRESS</span><span class="value">${device.ip}</span></div>
+                        <div class="info-row"><span class="label">LAST SYNC</span><span class="value">${device.lastUpdate}</span></div>
+                    </div>
+                `;
+
+                if (!card) { 
+                    card = document.createElement('div');
+                    card.id = deviceId;
+                    card.className = cardClass;
+                    card.setAttribute('data-last-status', device.status);
+                    card.setAttribute('data-last-conn', device.connection);
+                    card.innerHTML = cardContent;
+                    container.appendChild(card);
+                } else { 
+                    const oldStatus = card.getAttribute('data-last-status');
+                    const oldConn = card.getAttribute('data-last-conn');
+
+                    if (device.status === "EMPTY" && oldStatus !== "EMPTY") {
+                        triggerAlert("CRITICAL ALERT", `Dispenser ${deviceId} HABIS!`);
+                        addEventLog(deviceId, "EMPTY", device.lastUpdate);
+                    } else if (device.status === "FILLED" && oldStatus === "EMPTY") {
+                        addEventLog(deviceId, "FILLED", device.lastUpdate);
+                    }
+                    
+                    if (device.connection === "OFFLINE" && oldConn !== "OFFLINE") {
+                        triggerAlert("SYSTEM OFFLINE", `Node ${deviceId} terdeteksi terputus.`);
+                    }
+
+                    card.className = cardClass;
+                    card.innerHTML = cardContent;
+                    card.setAttribute('data-last-status', device.status);
+                    card.setAttribute('data-last-conn', device.connection);
+                }
+            }
+            document.getElementById('total-active').innerText = activeCount;
+        });
+    </script>
+</body>
+</html>

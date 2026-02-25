@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GLN001 Configuration</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .ip-display {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(0, 210, 255, 0.2);
+      border-radius: 10px;
+      padding: 1.2rem;
+      text-align: center;
+      margin-bottom: 1.8rem;
+      box-shadow: inset 0 0 15px rgba(0,0,0,0.5);
+    }
+
+    .ip-label {
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      letter-spacing: 2px;
+      margin-bottom: 0.4rem;
+      text-transform: uppercase;
+    }
+
+    .ip-value {
+      font-family: var(--font-mono);
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--status-filled);
+      letter-spacing: 1.2px;
+    }
+
+    .key-group {
+      background: rgba(0, 210, 255, 0.08);
+      border: 1px dashed var(--accent-blue);
+      border-radius: 10px;
+      padding: 1.3rem;
+      margin: 1.5rem 0;
+    }
+
+    .key-group label {
+      color: var(--accent-blue);
+      font-weight: 600;
+    }
+
+    .path-group {
+      background: rgba(255,255,255,0.03);
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+      border-left: 3px solid;
+      transition: all 0.2s ease;
+    }
+
+    .path-empty  { border-left-color: var(--status-empty);  }
+    .path-filled { border-left-color: var(--status-filled); }
+    .path-heart  { border-left-color: var(--accent-blue);   }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>TLT-P-001 CONFIGURATION</h2>
+
+    <div class="ip-display">
+      <div class="ip-label">DEVICE LOCAL IP</div>
+      <div id="local-ip" class="ip-value">0.0.0.0</div>
+    </div>
+
+    <form action="/save" method="POST">
+      <label>WIFI NETWORK</label>
+      <div class="input-group">
+        <select name="s" id="wifi-select">
+          <option value="">-- Klik 🔄 untuk scan WiFi --</option>
+        </select>
+        <button type="button" id="btn-scan">🔄</button>
+      </div>
+
+      <label>WIFI PASSWORD</label>
+      <input type="password" name="p" placeholder="Password WiFi" autocomplete="off">
+
+      <hr class="divider">
+
+      <label>SERVER HOST (IP atau domain:port)</label>
+      <input type="text" name="ip" placeholder="Contoh: facilitymgmt.online">
+
+      <div class="key-group">
+        <label>🔑 DEVICE API KEY (wajib)</label>
+        <input type="text" name="dk" placeholder="Masukkan unique key device" required>
+      </div>
+
+      <label>BREATHING INTERVAL (detik)</label>
+      <input type="number" name="b" value="60" min="10" step="5">
+
+      <hr class="divider">
+
+      <div class="path-group path-empty">
+        <label>API Path: Galon KOSONG</label>
+        <input type="text" name="pe" placeholder="/api/galon/kosong">
+      </div>
+
+      <div class="path-group path-filled">
+        <label>API Path: Galon TERISI</label>
+        <input type="text" name="pf" placeholder="/api/galon/isi">
+      </div>
+
+      <div class="path-group path-heart">
+        <label>API Path: Jantung (Heartbeat)</label>
+        <input type="text" name="pb" placeholder="/api/breathing">
+      </div>
+
+      <input type="submit" value="SIMPAN & RESTART DEVICE">
+    </form>
+
+    <a href="/logout" class="logout-link">LOGOUT</a>
+  </div>
+
+  <script>
+    const elements = {
+      ipDisplay: document.getElementById('local-ip'),
+      wifiSelect: document.getElementById('wifi-select'),
+      btnScan: document.getElementById('btn-scan')
+    };
+
+    async function scanWifi() {
+      elements.wifiSelect.innerHTML = '<option>Mencari...</option>';
+      elements.btnScan.disabled = true;
+      elements.btnScan.textContent = '⌛';
+
+      try {
+        const res = await fetch('/scan');
+        const networks = await res.json();
+
+        elements.wifiSelect.innerHTML = '';
+        if (!networks?.length) {
+          elements.wifiSelect.innerHTML = '<option>Tidak ada WiFi ditemukan</option>';
+          return;
+        }
+
+        networks.forEach(net => {
+          const opt = document.createElement('option');
+          opt.value = net.ssid;
+          opt.textContent = `${net.ssid} (${net.rssi} dBm) ${net.secure ? '🔒' : '🔓'}`;
+          elements.wifiSelect.appendChild(opt);
+        });
+      } catch {
+        elements.wifiSelect.innerHTML = '<option>Gagal scan – coba lagi</option>';
+      } finally {
+        elements.btnScan.disabled = false;
+        elements.btnScan.textContent = '🔄';
+      }
+    }
+
+    async function loadSavedConfig() {
+      try {
+        const res = await fetch('/get-config');
+        const data = await res.json();
+
+        if (data.local_ip) {
+          elements.ipDisplay.textContent = data.local_ip;
+        }
+
+        if (data.ssid) {
+          const opt = document.createElement('option');
+          opt.value = data.ssid;
+          opt.textContent = `TERSIMPAN: ${data.ssid}`;
+          opt.selected = true;
+          elements.wifiSelect.appendChild(opt);
+        }
+
+        document.querySelector('[name="ip"]').value  = data.server_ip  || '';
+        document.querySelector('[name="dk"]').value  = data.d_key     || '';
+        document.querySelector('[name="pe"]').value  = data.p_empty   || '';
+        document.querySelector('[name="pf"]').value  = data.p_filled  || '';
+        document.querySelector('[name="pb"]').value  = data.p_breath  || '';
+        document.querySelector('[name="b"]').value   = data.b_int     || '60';
+      } catch (err) {
+        console.error('Gagal memuat konfigurasi:', err);
+      }
+    }
+
+    // Event listeners
+    elements.btnScan.addEventListener('click', scanWifi);
+
+    // Init
+    document.addEventListener('DOMContentLoaded', () => {
+      loadSavedConfig();
+    });
+  </script>
+</body>
+</html>

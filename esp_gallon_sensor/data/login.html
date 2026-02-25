@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SIMPLO - Secure Access</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    :root {
+      --login-bg: rgba(22, 28, 38, 0.85);
+      --login-border: rgba(0, 210, 255, 0.15);
+      --glow-blue: 0 0 20px rgba(0, 210, 255, 0.25);
+    }
+
+    .login-container {
+      background: var(--login-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--login-border);
+      border-radius: 16px;
+      padding: 2.8rem 2.2rem;
+      width: 90%;
+      max-width: 360px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+      text-align: center;
+    }
+
+    .brand {
+      margin-bottom: 0.8rem;
+      font-size: 2.2rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: white;
+    }
+
+    .brand-subtitle {
+      font-size: 0.68rem;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: var(--accent-blue);
+      margin-bottom: 2.2rem;
+    }
+
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+    }
+
+    .login-input {
+      height: 52px;
+      padding: 0 1.2rem;
+      font-size: 1.05rem;
+      text-align: center;
+      letter-spacing: 1px;
+    }
+
+    .login-button {
+      height: 52px;
+      margin-top: 0.8rem;
+      background: linear-gradient(135deg, var(--accent-blue), #0099bb);
+      color: #0b0e14;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .login-button:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--glow-blue);
+    }
+  </style>
+</head>
+<body>
+  <div class="login-container">
+    <div class="brand">SIMPLO</div>
+    <div class="brand-subtitle">Infrastructure</div>
+
+    <form class="login-form" action="/login" method="POST">
+      <input 
+        class="login-input" 
+        type="password" 
+        name="pass" 
+        placeholder="Access Key" 
+        required 
+        autofocus 
+        autocomplete="off"
+      >
+      <button class="login-button" type="submit">
+        Verify Identity
+      </button>
+    </form>
+  </div>
+</body>
+</html>
